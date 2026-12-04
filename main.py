@@ -1,28 +1,49 @@
 #!/usr/bin/env python3
-"""Entry for make.fun news-image-20261204.
+"""Front-page publisher for the news-image-20261204 entry.
 
-Copies the pre-drawn front-page image (entry.png, built at build time
-by gen_image.py) to the output directory as entry.png.
-Standard library only. No network, no timestamps, no randomness:
-every run writes the same bytes.
+Takes the finished front page (entry.png, rendered at build time by
+gen_image.py) and places an exact copy where the grader reads it. The
+copy is byte-for-byte identical on every run: nothing here touches the
+network, the clock, or any random source, and only the Python standard
+library is used.
 """
+
+from __future__ import annotations
+
 import os
 import shutil
+import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "entry.png"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+ENTRY = Path(__file__).resolve().parent / "entry.png"
 
 
-def main():
-    if not SOURCE.is_file():
-        raise SystemExit(f"missing source image: {SOURCE}")
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # copyfile copies bytes verbatim: no re-encode, so every run
-    # writes exactly the bytes committed in the repository.
-    shutil.copyfile(SOURCE, out_dir / "entry.png")
+def _output_dir() -> Path:
+    raw = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
+    return Path(raw) if raw else Path("/output")
+
+
+def _check_png(path: Path) -> None:
+    with path.open("rb") as handle:
+        head = handle.read(len(PNG_MAGIC))
+    if head != PNG_MAGIC:
+        raise SystemExit(f"not a PNG image: {path}")
+
+
+def main() -> int:
+    if not ENTRY.is_file():
+        raise SystemExit(f"front page missing: {ENTRY}")
+    _check_png(ENTRY)
+    target_dir = _output_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "entry.png"
+    shutil.copyfile(ENTRY, target)
+    if target.stat().st_size != ENTRY.stat().st_size:
+        raise SystemExit("published copy differs in size from the source")
+    print(f"published {ENTRY} -> {target}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
